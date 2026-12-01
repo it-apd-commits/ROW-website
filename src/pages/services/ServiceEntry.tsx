@@ -145,8 +145,9 @@ export function ServiceEntryPage() {
         setFormData(prev => ({
             ...prev,
             [name]: value,
-            // Keep End Date following Start Date by default — staff can still
-            // edit End Date afterward for services that span multiple days.
+            // Keep Start/End Date following Schedule Date by default — staff can
+            // still edit them afterward for services that span multiple days.
+            ...(name === 'schedule_date' ? { start_date: value as string | null, end_date: value as string | null } : {}),
             ...(name === 'start_date' ? { end_date: value as string | null } : {}),
         }));
         setError(null);

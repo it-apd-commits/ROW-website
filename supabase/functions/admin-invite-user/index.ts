@@ -2,7 +2,8 @@
 //
 // Lets an Admin add a new user from the Admin Control Center without needing
 // the user to self-register first. Creates the auth user via Supabase's
-// admin API (which emails them an invite link to set their own password)
+// admin API with a temporary password the Admin sets and shares directly —
+// no email dependency, since project email delivery (Gmail SMTP) is unreliable —
 // and writes the profiles row with the chosen name/role.
 //
 // Deploy: paste this file's contents into Supabase Dashboard > Edge Functions
@@ -16,7 +17,8 @@ const EMERGENCY_ADMIN_EMAILS = ['it@apd-india.org', 'shaikazeem@apd-india.org'];
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers': '*',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
 function json(body: unknown, status: number) {
@@ -69,33 +71,38 @@ Deno.serve(async (req) => {
         const email = (body.email || '').trim().toLowerCase();
         const fullName = (body.full_name || '').trim();
         const role = body.role;
-        const redirectTo = body.redirectTo;
+        const password = body.password || '';
 
         if (!email || !fullName || !ALLOWED_ROLES.includes(role)) {
             return json({ error: 'email, full_name, and a valid role are required.' }, 400);
         }
+        if (password.length < 8) {
+            return json({ error: 'Password must be at least 8 characters.' }, 400);
+        }
 
-        const { data: invited, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, {
-            data: { full_name: fullName },
-            redirectTo,
+        const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+            email,
+            password,
+            email_confirm: true,
+            user_metadata: { full_name: fullName },
         });
 
-        if (inviteError) {
-            return json({ error: inviteError.message }, 400);
+        if (createError) {
+            return json({ error: createError.message }, 400);
         }
 
         const { error: upsertError } = await adminClient
             .from('profiles')
             .upsert(
-                { id: invited.user.id, email, full_name: fullName, role, is_active: true },
+                { id: created.user.id, email, full_name: fullName, role, is_active: true },
                 { onConflict: 'id' }
             );
 
         if (upsertError) {
-            return json({ error: `User invited but profile setup failed: ${upsertError.message}` }, 500);
+            return json({ error: `User created but profile setup failed: ${upsertError.message}` }, 500);
         }
 
-        return json({ success: true, user_id: invited.user.id }, 200);
+        return json({ success: true, user_id: created.user.id }, 200);
     } catch (err) {
         return json({ error: err instanceof Error ? err.message : 'Unexpected error' }, 500);
     }

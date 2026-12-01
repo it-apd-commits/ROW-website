@@ -31,9 +31,13 @@ export function AdminControlPage() {
     const [deleteConfirmText, setDeleteConfirmText] = useState('');
     const [deleting, setDeleting] = useState(false);
     const [addUserModalOpen, setAddUserModalOpen] = useState(false);
-    const [newUser, setNewUser] = useState({ full_name: '', email: '', role: 'Staff' as UserRole });
+    const [newUser, setNewUser] = useState({ full_name: '', email: '', role: 'Staff' as UserRole, password: '' });
     const [addUserError, setAddUserError] = useState<string | null>(null);
     const [addingUser, setAddingUser] = useState(false);
+    const [resetModal, setResetModal] = useState<{ userId: string; userName: string; userEmail: string } | null>(null);
+    const [resetPasswordValue, setResetPasswordValue] = useState('');
+    const [resetError, setResetError] = useState<string | null>(null);
+    const [resetting, setResetting] = useState(false);
     const [logActionFilter, setLogActionFilter] = useState('');
     const [logFromDate, setLogFromDate] = useState('');
     const [logToDate, setLogToDate] = useState('');
@@ -158,19 +162,32 @@ export function AdminControlPage() {
         }
     };
 
-    const handleResetPassword = async (email: string) => {
-        if (!email) return;
-        if (!confirm(`Send password reset email to ${email}?`)) return;
+    const handleSetPassword = async () => {
+        if (!resetModal) return;
+        if (resetPasswordValue.length < 8) {
+            setResetError('Password must be at least 8 characters.');
+            return;
+        }
+        setResetting(true);
+        setResetError(null);
         try {
-            const { error } = await supabase.auth.resetPasswordForEmail(email, {
-                redirectTo: `${window.location.origin}/update-password`,
+            const { data, error } = await supabase.functions.invoke('admin-set-password', {
+                body: { user_id: resetModal.userId, password: resetPasswordValue },
             });
             if (error) throw error;
-            logAction('PASSWORD_RESET', { target_email: email });
-            alert(`Password reset link sent to ${email}.`);
+            if (data?.error) throw new Error(data.error);
+
+            logAction('PASSWORD_SET', { target_user: resetModal.userId, target_email: resetModal.userEmail });
+            const email = resetModal.userEmail;
+            const password = resetPasswordValue;
+            setResetModal(null);
+            setResetPasswordValue('');
+            alert(`Password updated for ${email}.\n\nShare this new password with them directly:\n${password}`);
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Unknown error';
-            alert('Error: ' + message);
+            setResetError(message);
+        } finally {
+            setResetting(false);
         }
     };
 
@@ -212,12 +229,24 @@ export function AdminControlPage() {
         }
     };
 
+    const generateTempPassword = () => {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
+        const bytes = new Uint32Array(12);
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes, (n) => chars[n % chars.length]).join('');
+    };
+
     const handleAddUser = async () => {
         const fullName = newUser.full_name.trim();
         const email = newUser.email.trim().toLowerCase();
+        const password = newUser.password;
 
         if (!fullName || !email) {
             setAddUserError('Please enter a name and email.');
+            return;
+        }
+        if (password.length < 8) {
+            setAddUserError('Password must be at least 8 characters.');
             return;
         }
 
@@ -229,19 +258,19 @@ export function AdminControlPage() {
                     full_name: fullName,
                     email,
                     role: newUser.role,
-                    redirectTo: `${window.location.origin}/auth/callback`,
+                    password,
                 },
             });
             if (error) throw error;
             if (data?.error) throw new Error(data.error);
 
-            logAction('USER_INVITED', { target_email: email, role: newUser.role });
+            logAction('USER_CREATED', { target_email: email, role: newUser.role });
             setAddUserModalOpen(false);
-            setNewUser({ full_name: '', email: '', role: 'Staff' });
+            setNewUser({ full_name: '', email: '', role: 'Staff', password: '' });
             fetchUsers();
-            alert(`Invite sent to ${email}.`);
+            alert(`Account created for ${email}.\n\nShare this temporary password with them directly:\n${password}`);
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Failed to invite user.';
+            const message = err instanceof Error ? err.message : 'Failed to create user.';
             setAddUserError(message);
         } finally {
             setAddingUser(false);
@@ -367,9 +396,9 @@ export function AdminControlPage() {
                                             <div className="flex items-center justify-end gap-2">
                                                 <Button
                                                     variant="outline"
-                                                    onClick={() => handleResetPassword(u.email)}
+                                                    onClick={() => { setResetModal({ userId: u.id, userName: u.full_name || 'No Name', userEmail: u.email }); setResetPasswordValue(''); setResetError(null); }}
                                                     className="text-xs py-1 px-3 text-blue-600 border-blue-200 hover:bg-blue-50"
-                                                    title="Send Password Reset Email"
+                                                    title="Set a new password directly"
                                                 >
                                                     <Key size={14} className="mr-1" /> Reset
                                                 </Button>
@@ -661,7 +690,7 @@ export function AdminControlPage() {
                             </div>
                             <div>
                                 <h3 className="font-bold text-gray-900">Add User</h3>
-                                <p className="text-sm text-text-muted">They'll get an email invite to set their password.</p>
+                                <p className="text-sm text-text-muted">Set a temporary password to share with them directly — no email required.</p>
                             </div>
                         </div>
 
@@ -697,6 +726,27 @@ export function AdminControlPage() {
                                     <option value="Fleet">Fleet</option>
                                 </select>
                             </div>
+                            <div className="flex flex-col gap-1">
+                                <label className="text-sm font-medium text-text-main">Temporary Password</label>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={newUser.password}
+                                        onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                                        placeholder="At least 8 characters"
+                                        className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono text-sm"
+                                    />
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="text-sm whitespace-nowrap"
+                                        onClick={() => setNewUser({ ...newUser, password: generateTempPassword() })}
+                                    >
+                                        Generate
+                                    </Button>
+                                </div>
+                                <p className="text-xs text-text-muted">You'll need to share this with them yourself after creating the account.</p>
+                            </div>
                         </div>
 
                         <div className="flex gap-3 justify-end">
@@ -709,7 +759,63 @@ export function AdminControlPage() {
                                 Cancel
                             </Button>
                             <Button onClick={handleAddUser} disabled={addingUser} className="text-sm">
-                                {addingUser ? 'Sending Invite...' : 'Send Invite'}
+                                {addingUser ? 'Creating...' : 'Create User'}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Set Password Modal */}
+            {resetModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+                    <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+                        <div className="flex items-center gap-3">
+                            <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                                <Key size={20} className="text-primary" />
+                            </div>
+                            <div>
+                                <h3 className="font-bold text-gray-900">Set Password</h3>
+                                <p className="text-sm text-text-muted">For {resetModal.userName} ({resetModal.userEmail}). Share it with them directly — no email required.</p>
+                            </div>
+                        </div>
+
+                        {resetError && (
+                            <div className="p-3 bg-red-50 text-red-600 text-sm rounded-lg">{resetError}</div>
+                        )}
+
+                        <div className="flex flex-col gap-1">
+                            <label className="text-sm font-medium text-text-main">New Password</label>
+                            <div className="flex gap-2">
+                                <input
+                                    type="text"
+                                    value={resetPasswordValue}
+                                    onChange={(e) => setResetPasswordValue(e.target.value)}
+                                    placeholder="At least 8 characters"
+                                    className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono text-sm"
+                                />
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="text-sm whitespace-nowrap"
+                                    onClick={() => setResetPasswordValue(generateTempPassword())}
+                                >
+                                    Generate
+                                </Button>
+                            </div>
+                        </div>
+
+                        <div className="flex gap-3 justify-end">
+                            <Button
+                                variant="outline"
+                                onClick={() => { setResetModal(null); setResetError(null); }}
+                                disabled={resetting}
+                                className="text-sm"
+                            >
+                                Cancel
+                            </Button>
+                            <Button onClick={handleSetPassword} disabled={resetting} className="text-sm">
+                                {resetting ? 'Saving...' : 'Set Password'}
                             </Button>
                         </div>
                     </div>
