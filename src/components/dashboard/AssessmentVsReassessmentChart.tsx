@@ -91,18 +91,20 @@ export function AssessmentVsReassessmentChart({ filter }: Props) {
                         ? fetchAllRows<{ patient_id: string; patient_name: string | null; phone: string | null; assessment_date: string | null }>(() =>
                             supabase.from('initial_assessment').select('patient_id, patient_name, phone, assessment_date')
                         )
-                        : supabase
-                            .from('initial_assessment')
-                            .select('patient_id, patient_name, phone, assessment_date')
-                            .gte('assessment_date', startISO)
-                            .lte('assessment_date', endISO)
-                            .then(({ data }) => data || []),
-                    supabase
-                        .from('follow_up_assessment')
-                        .select('patient_id, visit_date')
-                        .gte('visit_date', startISO)
-                        .lte('visit_date', endISO)
-                        .then(({ data }) => data || []),
+                        : fetchAllRows<{ patient_id: string; patient_name: string | null; phone: string | null; assessment_date: string | null }>(() =>
+                            supabase
+                                .from('initial_assessment')
+                                .select('patient_id, patient_name, phone, assessment_date')
+                                .gte('assessment_date', startISO)
+                                .lte('assessment_date', endISO)
+                        ),
+                    fetchAllRows<{ patient_id: string; visit_date: string | null }>(() =>
+                        supabase
+                            .from('follow_up_assessment')
+                            .select('patient_id, visit_date')
+                            .gte('visit_date', startISO)
+                            .lte('visit_date', endISO)
+                    ),
                 ]);
 
                 const donorByName = new Map<string, string>();
