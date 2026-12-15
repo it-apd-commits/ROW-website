@@ -82,7 +82,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, PermissionRules> = {
     MIS: {
         canCreateRecords: true,
         canEditRecords: true,
-        canDeleteRecords: false,
+        canDeleteRecords: true,
         canManageUsers: false,
         canViewAdminPage: false,
         canEditSettings: false,
