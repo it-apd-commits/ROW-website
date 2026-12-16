@@ -304,8 +304,6 @@ export function EditBeneficiaryPage() {
                                 onChange={handleChange}
                                 options={[
                                     { value: 'Rehab on Wheels', label: 'Rehab on Wheels' },
-                                    { value: 'Community Based Rehab', label: 'Community Based Rehab' },
-                                    { value: 'Early Intervention', label: 'Early Intervention' },
                                 ]}
                             />
                             <Select
