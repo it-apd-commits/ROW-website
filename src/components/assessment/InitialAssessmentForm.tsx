@@ -63,6 +63,7 @@ export function InitialAssessmentForm({ data, onChange, onSaved, isEdit }: Props
     };
 
     const isEI = data.primary_condition === 'Early Intervention Assessment';
+    const isHearingReferral = data.service_referral_needed === 'Hearing Assessment / Hearing Aid Camp';
 
     const validate = (): boolean => {
         const e: Record<string, string> = {};
@@ -106,6 +107,8 @@ export function InitialAssessmentForm({ data, onChange, onSaved, isEdit }: Props
                 joint_involved: isEI ? 'N/A' : data.joint_involved!,
                 service_referral_needed: isEI ? null : (data.service_referral_needed || null),
                 referral_reason: isEI ? null : (data.referral_reason || null),
+                hearing_loss_type: (!isEI && isHearingReferral) ? (data.hearing_loss_type || null) : null,
+                hearing_loss_severity: (!isEI && isHearingReferral) ? (data.hearing_loss_severity || null) : null,
                 document_type: data.document_type!,
                 beneficiary_id: data.beneficiary_id ?? null,
                 beneficiary_offline_token: data.beneficiary_offline_token ?? null,
@@ -264,6 +267,24 @@ export function InitialAssessmentForm({ data, onChange, onSaved, isEdit }: Props
                                 options={[{ value: '', label: '-- None --' }, ...toOptions(DROPDOWNS.ReferralReason)]}
                                 error={errors.referral_reason}
                             />
+                            {isHearingReferral && (
+                                <>
+                                    <Select
+                                        label="Hearing Loss Type"
+                                        value={data.hearing_loss_type || ''}
+                                        onChange={e => set('hearing_loss_type', e.target.value)}
+                                        options={[{ value: '', label: '-- Select --' }, ...toOptions(DROPDOWNS.HearingLossType)]}
+                                        error={errors.hearing_loss_type}
+                                    />
+                                    <Select
+                                        label="Severity"
+                                        value={data.hearing_loss_severity || ''}
+                                        onChange={e => set('hearing_loss_severity', e.target.value)}
+                                        options={[{ value: '', label: '-- Select --' }, ...toOptions(DROPDOWNS.HearingLossSeverity)]}
+                                        error={errors.hearing_loss_severity}
+                                    />
+                                </>
+                            )}
                         </>
                     )}
                     <Select

@@ -12,6 +12,9 @@ export interface InitialAssessment {
     joint_involved: string;
     service_referral_needed?: string | null;
     referral_reason?: string | null;
+    // Only captured when service_referral_needed is 'Hearing Assessment / Hearing Aid Camp'.
+    hearing_loss_type?: string | null;
+    hearing_loss_severity?: string | null;
     document_type: string;
     // Real link to beneficiaries.id, set once known. When an assessment is
     // created for a beneficiary that was just registered offline (no real ID

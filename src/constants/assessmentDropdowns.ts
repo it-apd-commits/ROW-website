@@ -46,6 +46,11 @@ export const DROPDOWNS = {
         'Orthosis / Prosthesis', 'Other',
     ],
 
+    // Shown on Initial Assessment only when Service Referral / Assessment
+    // Needed = 'Hearing Assessment / Hearing Aid Camp'.
+    HearingLossType: ['Conductive', 'Sensorineural', 'Mixed'],
+    HearingLossSeverity: ['Mild', 'Moderate', 'Moderately Severe', 'Severe', 'Profound'],
+
     Documents: ['BPL', 'APL', 'AADHAR', 'UDID', 'Not Applicable'],
 
     ROM: ['Full', 'Mild Restriction', 'Moderate Restriction', 'Severe Restriction'],

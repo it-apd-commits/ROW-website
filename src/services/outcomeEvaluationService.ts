@@ -449,3 +449,49 @@ export async function getBeneficiariesByCondition(
 
     return rows;
 }
+
+export interface HearingImpairmentBreakdown {
+    byType: { name: string; value: number }[];
+    bySeverity: { name: string; value: number }[];
+    total: number;
+}
+
+// Reports/Analytics only — breaks down beneficiaries under the 'Hearing
+// Impairment' condition by hearing_loss_type and hearing_loss_severity
+// (captured on Initial Assessment only when Service Referral / Assessment
+// Needed = 'Hearing Assessment / Hearing Aid Camp', so not every Hearing
+// Impairment beneficiary necessarily has these filled in).
+export async function getHearingImpairmentBreakdown(donor?: string): Promise<HearingImpairmentBreakdown> {
+    const initials = await fetchAllRows<{
+        patient_id: string;
+        patient_name: string;
+        phone: string | null;
+        hearing_loss_type: string | null;
+        hearing_loss_severity: string | null;
+    }>(() => supabase
+        .from('initial_assessment')
+        .select('patient_id, patient_name, phone, hearing_loss_type, hearing_loss_severity')
+        .eq('primary_condition', 'Hearing Impairment'));
+
+    let scoped = initials;
+    if (donor && donor !== 'all') {
+        const resolveDonor = await buildDonorResolver();
+        scoped = initials.filter(i => resolveDonor(i.patient_name, i.phone) === donor);
+    }
+
+    const countBy = (key: 'hearing_loss_type' | 'hearing_loss_severity') => {
+        const counts = new Map<string, number>();
+        for (const i of scoped) {
+            const v = i[key];
+            if (!v) continue;
+            counts.set(v, (counts.get(v) || 0) + 1);
+        }
+        return Array.from(counts.entries()).map(([name, value]) => ({ name, value }));
+    };
+
+    return {
+        byType: countBy('hearing_loss_type'),
+        bySeverity: countBy('hearing_loss_severity'),
+        total: scoped.length,
+    };
+}

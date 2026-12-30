@@ -27,6 +27,7 @@ import type { OutcomeRow, OutcomeSummary, OutcomeStatus } from '@/types/outcomeE
 import { DROPDOWNS, FIM_LOCOMOTION_ITEMS, FIM_MOBILITY_ITEMS } from '@/constants/assessmentDropdowns';
 import { isFimReportCondition } from '@/utils/assessmentLogic';
 import { ExportFiltersModal, type ExportFilters } from '@/components/reports/ExportFiltersModal';
+import { HearingImpairmentCharts } from '@/components/reports/HearingImpairmentCharts';
 
 const FIM_CATEGORIES = ['Locomotion', 'Mobility'] as const;
 type FimCategory = typeof FIM_CATEGORIES[number];
@@ -663,6 +664,10 @@ export function ReportsPage() {
                         onClick={() => setCardFilter(f => f === 'endline_completed' ? null : 'endline_completed')}
                     />
                 </div>
+            )}
+
+            {selectedCondition === 'Hearing Impairment' && (
+                <HearingImpairmentCharts donor={selectedDonor !== 'all' ? selectedDonor : undefined} />
             )}
 
             {/* Search + Table */}
