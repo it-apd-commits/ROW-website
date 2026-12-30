@@ -11,7 +11,7 @@ import type { ScaleConfig } from '@/config/outcomeScales';
 import { DISABILITY_TYPES } from '@/constants/beneficiaryDropdowns';
 import { DROPDOWNS, FIM_LOCOMOTION_ITEMS, FIM_MOBILITY_ITEMS } from '@/constants/assessmentDropdowns';
 import { nameMatchesSearch } from '@/utils/fuzzySearch';
-import { isDisabilityCondition } from '@/utils/assessmentLogic';
+import { isFimReportCondition } from '@/utils/assessmentLogic';
 import type { OutcomeStatus } from '@/types/outcomeEvaluation';
 
 // Optional scoping for fetchProgramReport — mirrors the Export Filters popup
@@ -316,11 +316,16 @@ export async function fetchProgramReport(filters: ProgramReportFilters = {}): Pr
         if (!filters.condition) return true;
         const list = baselinesByPatient.get(patientId);
         if (!list) return false;
-        if (isDisabilityCondition(filters.condition)) {
+        if (isFimReportCondition(filters.condition)) {
             return list.some(b => {
                 if (!b.condition || !DISABILITY_CONDITION_VALUES.includes(b.condition)) return false;
                 if (filters.condition === 'Disability') return true;
-                return b.condition === filters.condition || (b.disability_type as string | null) === filters.condition;
+                // disability_type comes from a separate, independently-cased
+                // dropdown (e.g. 'Locomotor disability') than Condition's
+                // DISABILITY_TYPES list (e.g. 'Locomotor Disability') — compare
+                // case-insensitively so that mismatch doesn't silently drop matches.
+                return b.condition === filters.condition
+                    || (typeof b.disability_type === 'string' && b.disability_type.toLowerCase() === filters.condition!.toLowerCase());
             });
         }
         return list.some(b => b.condition === filters.condition);
@@ -361,7 +366,7 @@ export async function fetchProgramReport(filters: ProgramReportFilters = {}): Pr
     // Which base conditions (scale.condition values, e.g. 'Disability') participate
     // in the condition-driven sections below. No Condition filter -> every condition.
     const targetConditions = filters.condition
-        ? getConditions().filter(c => c === (isDisabilityCondition(filters.condition!) ? 'Disability' : filters.condition))
+        ? getConditions().filter(c => c === (isFimReportCondition(filters.condition!) ? 'Disability' : filters.condition))
         : getConditions();
 
     // Latest follow-up per patient (all-time), regardless of its own condition

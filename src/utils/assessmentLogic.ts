@@ -21,9 +21,22 @@ const EI_STATUS_FIELDS = [
 
 // Primary Condition can be 'Disability' or one of the specific disability
 // sub-types (Cerebral Palsy, Down Syndrome, etc.) — both should show the
-// same 'Disability' clinical section (FIM fields, disability type, etc.).
+// same 'Disability' clinical section (FIM fields, disability type, etc.) on
+// the assessment entry/view forms. For narrower Reports/Analytics behavior
+// (FIM relevant only to 'Disability'/'Locomotor Disability'), use
+// isFimReportCondition below instead — do not narrow this one, it drives
+// live data-entry forms.
 export function isDisabilityCondition(condition: string): boolean {
     return condition === 'Disability' || DISABILITY_TYPE_SET.has(condition);
+}
+
+// Reports/Analytics-only: FIM is a mobility measure, so it's only clinically
+// meaningful for 'Disability' (generic) and 'Locomotor Disability' — unlike
+// isDisabilityCondition above, this deliberately excludes other disability
+// sub-types (Hearing Impairment, Autism, Down Syndrome, etc.) so those
+// conditions don't offer a FIM scale that can never have matching data.
+export function isFimReportCondition(condition: string): boolean {
+    return condition === 'Disability' || condition === 'Locomotor Disability';
 }
 
 export function getVASCategory(score: number): string {

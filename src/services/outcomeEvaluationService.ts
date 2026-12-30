@@ -201,7 +201,7 @@ export async function getConditionTotalCount(scaleId: string, disabilityType?: s
             query = query.eq('condition', scale.condition);
         }
         if (disabilityType) {
-            query = query.eq('disability_type', disabilityType);
+            query = query.ilike('disability_type', disabilityType);
         }
         return query;
     });
@@ -269,7 +269,7 @@ export async function getOutcomes(filters: OutcomeFilters): Promise<OutcomeRow[]
                 }
 
                 if (filters.disabilityType) {
-                    clinicalQuery = clinicalQuery.eq('disability_type', filters.disabilityType);
+                    clinicalQuery = clinicalQuery.ilike('disability_type', filters.disabilityType);
                 }
 
                 return clinicalQuery;
@@ -360,6 +360,89 @@ export async function getOutcomes(filters: OutcomeFilters): Promise<OutcomeRow[]
             current_value: currentValue as string | number | null,
             current_date: followUp.visit_date,
             status,
+            follow_up_count: followUpCountMap.get(patientId) || 0,
+        });
+    }
+
+    return rows;
+}
+
+// Fallback for conditions with no configured outcome scale (e.g. Hearing
+// Impairment) — lists beneficiaries under that condition with whatever
+// baseline/follow-up dates exist, but with no baseline/current VALUE and
+// status always 'not_evaluable', since there's no scale to score them against.
+export async function getBeneficiariesByCondition(
+    condition: string,
+    filters: { fromDate?: string; toDate?: string; donor?: string } = {}
+): Promise<OutcomeRow[]> {
+    const initials = await fetchAllRows<InitialRecord>(() => supabase
+        .from('initial_assessment')
+        .select('patient_id, patient_name, primary_condition, phone')
+        .eq('primary_condition', condition));
+    if (initials.length === 0) return [];
+
+    let scopedInitials = initials;
+    if (filters.donor && filters.donor !== 'all') {
+        const resolveDonor = await buildDonorResolver();
+        scopedInitials = initials.filter(i => resolveDonor(i.patient_name, i.phone) === filters.donor);
+        if (scopedInitials.length === 0) return [];
+    }
+
+    const initialMap = new Map<string, InitialRecord>();
+    for (const i of scopedInitials) initialMap.set(i.patient_id, i);
+    const patientIds = scopedInitials.map(i => i.patient_id);
+
+    const clinicals: { patient_id: string; created_at?: string }[] = [];
+    const followUps: { patient_id: string; visit_date: string }[] = [];
+
+    for (const idBatch of chunk(patientIds, ID_CHUNK_SIZE)) {
+        const [batchClinicals, batchFollowUps] = await Promise.all([
+            fetchAllRows<{ patient_id: string; created_at?: string }>(() =>
+                supabase.from('clinical_assessment').select('patient_id, created_at')
+                    .in('patient_id', idBatch).order('created_at', { ascending: true })),
+            fetchAllRows<{ patient_id: string; visit_date: string }>(() => {
+                let q = supabase.from('follow_up_assessment').select('patient_id, visit_date')
+                    .in('patient_id', idBatch).order('visit_date', { ascending: false });
+                if (filters.fromDate) q = q.gte('visit_date', filters.fromDate);
+                if (filters.toDate) q = q.lte('visit_date', filters.toDate);
+                return q;
+            }),
+        ]);
+        clinicals.push(...batchClinicals);
+        followUps.push(...batchFollowUps);
+    }
+
+    const baselineDateMap = new Map<string, string | undefined>();
+    for (const c of clinicals) {
+        if (!baselineDateMap.has(c.patient_id)) baselineDateMap.set(c.patient_id, c.created_at);
+    }
+
+    const latestFollowUpMap = new Map<string, string>();
+    const followUpCountMap = new Map<string, number>();
+    for (const f of followUps) {
+        if (!latestFollowUpMap.has(f.patient_id)) latestFollowUpMap.set(f.patient_id, f.visit_date);
+        followUpCountMap.set(f.patient_id, (followUpCountMap.get(f.patient_id) || 0) + 1);
+    }
+
+    // Same semantic as getOutcomes: the date range is scoped to follow-up
+    // visits, so a patient with no follow-up landing in that window has
+    // nothing to show for the selected period.
+    const hasDateFilter = Boolean(filters.fromDate || filters.toDate);
+
+    const rows: OutcomeRow[] = [];
+    for (const [patientId, initial] of initialMap) {
+        const currentDate = latestFollowUpMap.get(patientId) || null;
+        if (hasDateFilter && !currentDate) continue;
+        rows.push({
+            patient_id: patientId,
+            file_number: patientId,
+            name: initial.patient_name,
+            scale_id: '',
+            baseline_value: null,
+            baseline_date: baselineDateMap.get(patientId) || null,
+            current_value: null,
+            current_date: currentDate,
+            status: 'not_evaluable',
             follow_up_count: followUpCountMap.get(patientId) || 0,
         });
     }

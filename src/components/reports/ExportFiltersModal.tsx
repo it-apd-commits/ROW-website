@@ -4,7 +4,7 @@ import { Card } from '@/components/common/Card';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { getAllScales, getScalesByCondition } from '@/config/outcomeScales';
-import { isDisabilityCondition } from '@/utils/assessmentLogic';
+import { isFimReportCondition } from '@/utils/assessmentLogic';
 import { FIM_LOCOMOTION_ITEMS, FIM_MOBILITY_ITEMS } from '@/constants/assessmentDropdowns';
 
 // Mirrors the on-screen Filters card: Disability's scales split into
@@ -39,7 +39,7 @@ export function ExportFiltersModal({ isOpen, isExporting, conditions, donors, on
     const [filters, setFilters] = useState<ExportFilters>(EMPTY_FILTERS);
     const [fimCategory, setFimCategory] = useState<FimCategory>('Locomotion');
 
-    const isDisability = isDisabilityCondition(filters.condition);
+    const isDisability = isFimReportCondition(filters.condition);
 
     // Scale choices depend on the Condition (and, for Disability, FIM
     // Category) picked here — mirrors the on-screen Filters card, but kept

@@ -17,15 +17,15 @@ import { Card } from '@/components/common/Card';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { Select } from '@/components/common/Select';
-import { getOutcomes, getConditionTotalCount, getDonorOptions, summarize } from '@/services/outcomeEvaluationService';
+import { getOutcomes, getConditionTotalCount, getBeneficiariesByCondition, getDonorOptions, summarize } from '@/services/outcomeEvaluationService';
 import { fetchProgramReport } from '@/services/programReportService';
 import type { ProgramReport } from '@/services/programReportService';
 import { nameMatchesSearch } from '@/utils/fuzzySearch';
 import { getAllScales, getScalesByCondition } from '@/config/outcomeScales';
 import type { ScaleConfig } from '@/config/outcomeScales';
-import type { OutcomeRow, OutcomeSummary, OutcomeFilters, OutcomeStatus } from '@/types/outcomeEvaluation';
+import type { OutcomeRow, OutcomeSummary, OutcomeStatus } from '@/types/outcomeEvaluation';
 import { DROPDOWNS, FIM_LOCOMOTION_ITEMS, FIM_MOBILITY_ITEMS } from '@/constants/assessmentDropdowns';
-import { isDisabilityCondition } from '@/utils/assessmentLogic';
+import { isFimReportCondition } from '@/utils/assessmentLogic';
 import { ExportFiltersModal, type ExportFilters } from '@/components/reports/ExportFiltersModal';
 
 const FIM_CATEGORIES = ['Locomotion', 'Mobility'] as const;
@@ -102,7 +102,7 @@ export function ReportsPage() {
 
     // Individual disability sub-types (Cerebral Palsy, Down Syndrome, etc.) share the
     // same 'Disability' outcome scales (FIM measures) as the broad 'Disability' condition.
-    const isDisability = isDisabilityCondition(selectedCondition);
+    const isDisability = isFimReportCondition(selectedCondition);
     const scaleCondition = isDisability ? 'Disability' : selectedCondition;
     const conditionScales = isDisability
         ? getScalesByCondition('Disability').filter(s =>
@@ -124,23 +124,26 @@ export function ReportsPage() {
 
     const fetchReport = useCallback(async () => {
         const effectiveId = activeScale?.id;
-        if (!effectiveId) {
-            setRows([]);
-            setSummary(null);
-            setError(null);
-            return;
-        }
         setIsLoading(true);
         setError(null);
         try {
-            const filters: OutcomeFilters = {
-                scaleId: effectiveId,
-                fromDate: fromDate || undefined,
-                toDate: toDate || undefined,
-                disabilityType: disabilityTypeFilter,
-                donor: selectedDonor !== 'all' ? selectedDonor : undefined,
-            };
-            const data = await getOutcomes(filters);
+            const donor = selectedDonor !== 'all' ? selectedDonor : undefined;
+            // No scale configured for this condition (e.g. Hearing Impairment) —
+            // still list its beneficiaries, just with no baseline/current value
+            // to score, since there's nothing to compare them against.
+            const data = effectiveId
+                ? await getOutcomes({
+                    scaleId: effectiveId,
+                    fromDate: fromDate || undefined,
+                    toDate: toDate || undefined,
+                    disabilityType: disabilityTypeFilter,
+                    donor,
+                })
+                : await getBeneficiariesByCondition(selectedCondition, {
+                    fromDate: fromDate || undefined,
+                    toDate: toDate || undefined,
+                    donor,
+                });
             setRows(data);
             setSummary(summarize(data));
             setCardFilter(null);
@@ -150,7 +153,7 @@ export function ReportsPage() {
         } finally {
             setIsLoading(false);
         }
-    }, [activeScale?.id, fromDate, toDate, disabilityTypeFilter, selectedDonor]);
+    }, [activeScale?.id, selectedCondition, fromDate, toDate, disabilityTypeFilter, selectedDonor]);
 
     useEffect(() => {
         fetchReport();
@@ -158,16 +161,16 @@ export function ReportsPage() {
 
     useEffect(() => {
         const effectiveId = activeScale?.id;
-        if (!effectiveId) {
-            setTotalUnderCondition(null);
-            return;
-        }
+        const donor = selectedDonor !== 'all' ? selectedDonor : undefined;
         let cancelled = false;
-        getConditionTotalCount(effectiveId, disabilityTypeFilter, selectedDonor !== 'all' ? selectedDonor : undefined).then(count => {
+        const countPromise = effectiveId
+            ? getConditionTotalCount(effectiveId, disabilityTypeFilter, donor)
+            : getBeneficiariesByCondition(selectedCondition, { donor }).then(r => r.length);
+        countPromise.then(count => {
             if (!cancelled) setTotalUnderCondition(count);
         });
         return () => { cancelled = true; };
-    }, [activeScale?.id, disabilityTypeFilter, selectedDonor]);
+    }, [activeScale?.id, selectedCondition, disabilityTypeFilter, selectedDonor]);
 
     const filteredRows = rows.filter(r => {
         const matchesSearch = nameMatchesSearch(r.name, searchTerm) ||
